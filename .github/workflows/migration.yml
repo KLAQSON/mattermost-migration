@@ -22,10 +22,10 @@ jobs:
         shell: powershell
         run: |
           if (Test-Path "C:\.mattermost_migration_completed") {
-            Write-Output "✅ Database already migrated to PostgreSQL. Skipping data transfer."
+            Write-Output "[OK] Database already migrated to PostgreSQL. Skipping data transfer."
             "already_migrated=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           } else {
-            Write-Output "⚠️ Migration required."
+            Write-Output "[WARN] Migration required."
             "already_migrated=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           }
 
@@ -34,14 +34,14 @@ jobs:
         if: steps.check_status.outputs.already_migrated == 'false'
         shell: powershell
         run: |
-          Write-Output "📦 Creating timestamped backup of MySQL..."
+          Write-Output "[INFO] Creating timestamped backup of MySQL..."
           $BACKUP_NAME = "mattermost_mysql_backup_${{ github.run_id }}.sql"
           $running = docker ps --format "{{.Names}}" | Select-String -Pattern "^mattermost-mysql$"
           if ($running) {
             docker exec -e MYSQL_PWD="${{ secrets.DB_MYSQL_ROOT_PASSWORD }}" mattermost-mysql mysqldump -u root mattermost > $BACKUP_NAME
-            Write-Output "✅ Backup successfully saved as $BACKUP_NAME"
+            Write-Output "[OK] Backup successfully saved as $BACKUP_NAME"
           } else {
-            Write-Output "❌ Error: Legacy MySQL container is not running!"
+            Write-Output "[ERROR] Legacy MySQL container is not running!"
             exit 1
           }
 
@@ -53,7 +53,7 @@ jobs:
           DB_POSTGRES_PASSWORD: ${{ secrets.DB_POSTGRES_PASSWORD }}
         run: |
           docker compose -f $env:COMPOSE_FILE up -d db-postgres
-          Write-Output "⏳ Waiting for PostgreSQL to initialize..."
+          Write-Output "[INFO] Waiting for PostgreSQL to initialize..."
           Start-Sleep -Seconds 15
 
       # 4. Гетерогенная миграция данных через pgloader
@@ -61,7 +61,7 @@ jobs:
         if: steps.check_status.outputs.already_migrated == 'false'
         shell: powershell
         run: |
-          Write-Output "🔄 Migrating schema and data from MySQL to PostgreSQL..."
+          Write-Output "[INFO] Migrating schema and data from MySQL to PostgreSQL..."
           docker run --rm --network=mattermost_network mattermost/mattermost-pgloader:latest pgloader `
             --with "include drop" `
             mysql://root:${{ secrets.DB_MYSQL_ROOT_PASSWORD }}@mattermost-mysql/mattermost `
@@ -81,22 +81,22 @@ jobs:
         env:
           DB_POSTGRES_PASSWORD: ${{ secrets.DB_POSTGRES_PASSWORD }}
         run: |
-          Write-Output "🚀 Stopping Legacy containers and launching Upgraded Mattermost Stack..."
+          Write-Output "[INFO] Stopping Legacy containers and launching Upgraded Mattermost Stack..."
           docker rm -f mattermost mattermost-mysql 2>$null
           docker compose -f $env:COMPOSE_FILE up -d --build --remove-orphans
-          Write-Output "⏳ Waiting for Mattermost to apply internal database updates..."
+          Write-Output "[INFO] Waiting for Mattermost to apply internal database updates..."
           Start-Sleep -Seconds 40
 
       # 7. Проверка здоровья обновленного приложения
       - name: Run Health Checks & Verify Data
         shell: powershell
         run: |
-          Write-Output "🧪 Running Smoke Tests..."
+          Write-Output "[INFO] Running Smoke Tests..."
           $res = Invoke-WebRequest -Uri "http://localhost:8065/api/v4/system/ping" -UseBasicParsing
           if ($res.StatusCode -eq 200) {
-            Write-Output "✅ Mattermost upgraded successfully and running on Postgres!"
+            Write-Output "[OK] Mattermost upgraded successfully and running on Postgres!"
           } else {
-            Write-Output "❌ Application health check failed."
+            Write-Output "[ERROR] Application health check failed."
             docker compose -f $env:COMPOSE_FILE logs
             exit 1
           }

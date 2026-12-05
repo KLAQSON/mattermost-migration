@@ -75,14 +75,16 @@ jobs:
         run: |
           New-Item -Path "$env:USERPROFILE\.mattermost_migration_completed" -ItemType File -Force | Out-Null
 
-      # 6. Остановка старого стека и запуск нового (Mattermost 12.0.1 + Postgres)
+            # 6. Остановка старого стека и запуск нового (Mattermost 12.0.1 + Postgres)
       - name: Deploy Upgraded Stack
         shell: powershell
         env:
           DB_POSTGRES_PASSWORD: ${{ secrets.DB_POSTGRES_PASSWORD }}
         run: |
           Write-Output "[INFO] Stopping Legacy containers and launching Upgraded Mattermost Stack..."
-          docker rm -f mattermost mattermost-mysql 2>$null
+          $ErrorActionPreference = "Continue"
+          docker rm -f mattermost mattermost-mysql 2>&1 | Out-Null
+          $ErrorActionPreference = "Stop"
           docker compose -f $env:COMPOSE_FILE up -d --build --remove-orphans
           Write-Output "[INFO] Waiting for Mattermost to apply internal database updates..."
           Start-Sleep -Seconds 40

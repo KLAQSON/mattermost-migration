@@ -16,12 +16,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 1. Проверка идемпотентности (флаг-файл на диске C:)
+      # 1. Проверка идемпотентности (флаг-файл в папке пользователя)
       - name: Check Migration Status
         id: check_status
         shell: powershell
         run: |
-          if (Test-Path "C:\.mattermost_migration_completed") {
+          if (Test-Path "$env:USERPROFILE\.mattermost_migration_completed") {
             Write-Output "[OK] Database already migrated to PostgreSQL. Skipping data transfer."
             "already_migrated=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           } else {
@@ -73,7 +73,7 @@ jobs:
         if: steps.check_status.outputs.already_migrated == 'false'
         shell: powershell
         run: |
-          New-Item -Path "C:\.mattermost_migration_completed" -ItemType File -Force | Out-Null
+          New-Item -Path "$env:USERPROFILE\.mattermost_migration_completed" -ItemType File -Force | Out-Null
 
       # 6. Остановка старого стека и запуск нового (Mattermost 12.0.1 + Postgres)
       - name: Deploy Upgraded Stack
